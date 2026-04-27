@@ -1,0 +1,336 @@
+\documentclass[a4paper,12pt]{article}
+
+% Paket layout dan margin standar paper
+\usepackage[margin=2.54cm]{geometry}
+
+% Bahasa dan simbol
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{graphicx}
+
+% Hiperlink dan warna
+\usepackage[colorlinks=true, linkcolor=blue, urlcolor=blue]{hyperref}
+
+% Kode R dan box
+\usepackage{tcolorbox}
+\tcbuselibrary{listingsutf8}
+\usepackage{listings}
+\lstdefinestyle{rstyle}{
+	language=R,
+	basicstyle=\ttfamily\footnotesize,
+	backgroundcolor=\color{gray!10},
+	frame=single,
+	breaklines=true,
+	columns=fullflexible
+}
+
+% Rata kiri dan tanpa indentasi
+\usepackage{parskip}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+
+% Judul
+\title{\textbf{Laporan Penugasan Workshop Spatial Economics}}
+\author{}
+\date{}
+
+
+\title{Laporan Penugasan Workshop Spatial Economics}
+\author{Andreas Syaloom Kurniawan}
+
+\begin{document}
+	\maketitle
+
+
+\section{Pendahuluan}
+\subsection{Latar Belakang}
+Penyakit HIV/AIDS merupakan salah satu isu kesehatan masyarakat yang memiliki dampak jangka panjang terhadap kualitas hidup dan sistem layanan kesehatan. Di Indonesia, penyebaran kasus HIV/AIDS cenderung terkonsentrasi pada wilayah tertentu, terutama di kawasan urban dan sekitarnya. Oleh karena itu, pendekatan spasial menjadi sangat relevan dalam memahami dinamika penyebaran penyakit ini secara lebih komprehensif.
+
+Sumatera Utara sebagai salah satu provinsi dengan jumlah penduduk besar, memiliki keragaman karakteristik wilayah yang kompleks—baik dari sisi geografis, kepadatan penduduk, maupun akses terhadap layanan kesehatan. Melalui analisis spasial, dapat diidentifikasi apakah terdapat pola klastering dari kasus HIV/AIDS yang perlu mendapat perhatian lebih lanjut dalam kebijakan dan intervensi kesehatan masyarakat.
+
+\subsection{Tujuan}
+
+Tujuan dari kegiatan ini adalah untuk melakukan eksplorasi spasial terhadap data kasus HIV/AIDS di Provinsi Sumatera Utara, dengan pendekatan statistik spasial sebagai berikut:
+
+\begin{itemize}
+	\item Menghitung autokorelasi spasial secara global menggunakan Moran’s I untuk mengetahui apakah distribusi kasus memiliki keterkaitan spasial.
+	\item Mengidentifikasi klaster spasial lokal (LISA) untuk mendeteksi kabupaten/kota yang memiliki pola penguatan (High-High) atau anomali (Low-High).
+	\item Menerapkan model spasial Bayesian dengan INLA (Integrated Nested Laplace Approximation) untuk mengestimasi efek spasial struktural serta menghasilkan prediksi dan ketidakpastian (credible interval).
+\end{itemize}
+\subsection{Relevansi Topik}
+
+Topik ini sangat relevan dalam konteks penguatan sistem kesehatan berbasis data dan spasial, terutama dalam rangka:
+
+\begin{itemize}
+	\item Memberikan dasar ilmiah untuk alokasi sumber daya kesehatan yang lebih efisien dan tepat sasaran.
+	\item Membantu perencanaan program intervensi kesehatan di wilayah-wilayah yang terindikasi sebagai klaster risiko tinggi.
+	\item Mendukung pengembangan kapasitas analitik spasial di lingkungan pemerintah daerah, akademisi, dan praktisi kebijakan kesehatan.
+\end{itemize}
+
+\section{Data dan Metodologi}
+\subsection{Sumber Data}
+Sumber data yang digunakan dalam studi ini terdiri dari dua komponen utama, yaitu data atribut dan data spasial.
+
+\begin{itemize}
+	\item \textbf{Data atribut}: diperoleh dari publikasi resmi \textit{Badan Pusat Statistik (BPS) Provinsi Sumatera Utara} dalam bentuk tabel jumlah kasus penyakit menurut kabupaten/kota. Dataset ini dapat diakses melalui \href{https://sumut.bps.go.id/id/statistics-table/1/MzA2NCMx/jumlah-kasus-penyakit-menurut-kabupaten-kota-dan-jenis-penyakit-di-provinsi-sumatera-utara--2022.html}{\textbf{link berikut}}.
+
+	\item \textbf{Data spasial}: berupa shapefile batas administratif kabupaten/kota seluruh Indonesia versi 2023. Dataset ini diunduh dari situs \href{https://geosai.my.id/download-shp-kabupaten-kota-indonesia-2023/}{\textbf{link berikut}}.
+\end{itemize}
+
+Dari data atribut, hanya dua jenis penyakit yang diambil, yaitu HIV dan AIDS. Keduanya diakumulasikan menjadi satu variabel jumlah kasus per kabupaten/kota. Selanjutnya, data atribut tersebut digabungkan dengan shapefile menggunakan teknik join berbasis nama wilayah administratif.
+
+\subsection{Proses Prapemrosesan}
+
+Langkah-langkah prapemrosesan data meliputi:
+
+\begin{itemize}
+	\item Menyaring data atribut untuk hanya mengambil baris yang berkaitan dengan penyakit HIV dan AIDS.
+	\item Menjumlahkan kedua jenis penyakit tersebut menjadi satu variabel \texttt{Jumlah}.
+	\item Melakukan penyesuaian ejaan dan format nama kabupaten/kota agar konsisten dengan data spasial.
+	\item Menggabungkan data atribut dan spasial menggunakan fungsi \texttt{left\_join()} dari \texttt{dplyr}.
+	\item Memastikan validitas geometri dengan fungsi \texttt{st\_make\_valid()} dari \texttt{sf}.
+	\item Membuat matriks keterhubungan spasial berbasis algoritma \texttt{k-nearest neighbors} (k = 5) untuk mendefinisikan hubungan antar wilayah.
+\end{itemize}
+
+
+\subsection{Moran’s I}
+
+
+Moran’s I adalah ukuran autokorelasi spasial global yang digunakan untuk menguji apakah pola distribusi suatu variabel mengikuti struktur spasial tertentu. Nilai Moran’s I berkisar dari -1 hingga +1:
+
+\begin{itemize}
+	\item Nilai positif mendekati +1 menunjukkan adanya klastering positif (wilayah tinggi cenderung dikelilingi wilayah tinggi, dan sebaliknya).
+	\item Nilai negatif mendekati -1 menunjukkan pola sebaran terdispersi.
+	\item Nilai mendekati 0 mengindikasikan tidak adanya autokorelasi spasial.
+\end{itemize}
+
+Dalam konteks ini, Moran’s I digunakan untuk menguji apakah jumlah kasus HIV/AIDS antar kabupaten/kota di Sumatera Utara menunjukkan keterkaitan spasial.
+
+\subsection{INLA}
+
+\textbf{Integrated Nested Laplace Approximation (INLA)} merupakan pendekatan inferensial Bayesian yang dirancang untuk menyelesaikan model hirarkis berbasis efek acak dengan efisiensi tinggi. Untuk modeling spasial, INLA menawarkan fleksibilitas dalam memodelkan:
+
+\begin{itemize}
+	\item Efek spasial terstruktur melalui model \texttt{Besag-York-Mollié (BYM)}, yang menggabungkan komponen spasial (autokorelasi) dan non-spasial (iid).
+	\item Ketidakpastian prediksi melalui distribusi posterior dan credible intervals.
+	\item Kemungkinan penambahan kovariat untuk analisis multivariat.
+\end{itemize}
+
+Model INLA dibangun dengan asumsi distribusi Poisson pada variabel jumlah kasus, serta mengintegrasikan struktur spasial antar kabupaten melalui matriks ketetanggaan. INLA mampu menghasilkan estimasi prediksi spasial dan ketidakpastian dengan pendekatan Bayesian tanpa perlu simulasi MCMC yang berat secara komputasi.
+
+
+
+\section{Hasil dan Pembahasan}
+\subsection{Uji Autokorelasi Global: Moran’s I}
+\begin{tcolorbox}[title=Output R: Uji Moran’s I, colback=gray!5, colframe=black, sharp corners=south, fonttitle=\bfseries]
+	\begin{verbatim}
+		# Output:
+		# Moran I test under randomisation
+		#
+		# data:  kab_sf_clean$Jumlah
+		# weights:  lw_knn
+		#
+		# Moran I statistic
+		# standard deviate = 2.2307,
+		# p-value = 0.01285
+		# alternative hypothesis: greater
+		#
+		# sample estimates:
+		# Moran I statistic     Expectation     Variance
+		#       0.16644725       -0.03125000     0.00785478
+	\end{verbatim}
+\end{tcolorbox}
+
+
+\textbf{Interpretasi Hasil:}
+
+Berdasarkan hasil uji autokorelasi spasial global menggunakan Moran’s I, diperoleh nilai statistik sebesar \textbf{0.1664} dengan \texttt{p-value = 0.01285}. Nilai ekspektasi dari Moran’s I dalam kondisi acak (null hypothesis) adalah -0.03125, dengan variansi sebesar 0.00785.
+
+Uji ini dilakukan dengan pendekatan \textit{randomisation test} terhadap distribusi jumlah kasus HIV/AIDS antar kabupaten/kota di Sumatera Utara, menggunakan matriks keterhubungan spasial berbasis \texttt{K-Nearest Neighbors (k = 5)}.
+
+\vspace{0.5em}
+
+\textbf{Makna Statistik:}
+\begin{itemize}
+	\item Nilai Moran’s I sebesar \textbf{0.1664} menunjukkan adanya \textbf{autokorelasi spasial positif}, artinya kabupaten dengan jumlah kasus tinggi cenderung berdekatan secara spasial dengan kabupaten lain yang juga memiliki jumlah kasus tinggi.
+	\item \texttt{p-value = 0.01285} menunjukkan hasil uji ini \textbf{signifikan pada tingkat 5\%}, sehingga kita dapat \textbf{menolak hipotesis nol} yang menyatakan bahwa distribusi spasial kasus adalah acak.
+	\item Dengan deviasi standar uji sebesar 2.2307, hasil ini juga menunjukkan bahwa nilai Moran’s I berada cukup jauh dari nilai ekspektasi acak (yakni negatif), memperkuat bukti adanya pola spasial.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Implikasi:}
+
+Temuan ini mendukung adanya \textbf{pola klastering spasial} dalam distribusi kasus HIV/AIDS di wilayah Sumatera Utara. Artinya, wilayah-wilayah tertentu cenderung memiliki jumlah kasus yang lebih tinggi dan saling berdekatan secara geografis. Hal ini dapat menjadi acuan dalam perencanaan intervensi kesehatan masyarakat yang bersifat geografis, misalnya melalui penargetan program penyuluhan atau layanan berbasis wilayah.
+
+\textbf{Catatan:} Uji ini bersifat \textit{global}, sehingga tidak menunjukkan lokasi spesifik dari klaster, tetapi menjadi dasar untuk analisis klaster lokal seperti Local Moran’s I (LISA).
+
+\subsection{Uji Klaster Lokal: Local Moran’s I (LISA)}
+
+\begin{tcolorbox}[title=Output R: Local Moran’s I (LISA), colback=gray!5, colframe=black, sharp corners=south, fonttitle=\bfseries]
+	\begin{verbatim}
+		# Hasil ringkasan klaster spasial lokal:
+
+		High-High       Low-High       Not Significant
+		1               2                  30
+
+		🔴 Kabupaten dengan Klaster High-High:
+		Kabupaten     Jumlah      Ii        Z_Ii     pvalue
+		Deli Serdang   1636     2.577373   2.322953  0.0201817
+
+		🔵 Kabupaten dengan Klaster Low-High:
+		Kabupaten     Jumlah      Ii        Z_Ii     pvalue
+		Kota Binjai     37     -0.6522669 -3.796541  0.0001467294
+		Langkat         32     -0.6726392 -3.801786  0.0001436569
+	\end{verbatim}
+\end{tcolorbox}
+
+\textbf{Interpretasi Hasil:}
+
+Hasil analisis spasial lokal menggunakan Local Moran’s I (LISA) menunjukkan bahwa dari 33 kabupaten/kota di Sumatera Utara:
+
+\begin{itemize}
+	\item \textbf{1 kabupaten (Deli Serdang)} tergolong dalam klaster \textbf{High-High}, yaitu wilayah dengan jumlah kasus HIV/AIDS tinggi yang dikelilingi oleh wilayah dengan jumlah kasus tinggi pula. Hal ini menunjukkan adanya \textbf{konsentrasi spasial signifikan secara lokal}, yang bisa menjadi titik fokus intervensi regional.
+
+	\item \textbf{2 wilayah (Kota Binjai dan Kabupaten Langkat)} termasuk dalam klaster \textbf{Low-High}. Ini berarti kedua wilayah tersebut memiliki jumlah kasus yang relatif rendah, namun dikelilingi oleh wilayah dengan kasus tinggi. Pola ini dapat menjadi indikator awal penyebaran atau potensi peningkatan kasus di masa depan, sehingga perlu perhatian preventif.
+
+	\item \textbf{30 kabupaten/kota lainnya} dikategorikan sebagai \textbf{Not Significant}, artinya tidak terdapat bukti cukup kuat bahwa wilayah-wilayah tersebut membentuk klaster spasial secara statistik.
+\end{itemize}
+
+\textbf{Catatan Penting:} Meskipun Kota Medan memiliki jumlah kasus HIV/AIDS tertinggi secara absolut, wilayah ini tidak masuk dalam kategori klaster signifikan pada threshold \texttt{p-value < 0.10}. Hal ini dapat terjadi karena nilai kasus di Medan tidak cukup konsisten dengan tetangganya untuk membentuk klaster yang kuat secara statistik lokal. Medan hanya mulai muncul sebagai bagian dari klaster signifikan saat digunakan threshold yang lebih ketat, yaitu \texttt{p-value < 0.05}.
+
+\begin{tcolorbox}[title=Output R: Local Moran’s I (LISA), colback=gray!5, colframe=black, sharp corners=south, fonttitle=\bfseries]
+	\begin{verbatim}
+		# Hasil ringkasan klaster spasial lokal (p-value < 0.10):
+
+		High-High (2 kabupaten):
+		Kabupaten     Jumlah     Ii       Z_Ii     pvalue
+		Deli Serdang   1636   2.577373  2.322953  0.02018170
+		Kota Medan     2221   2.075724  1.952027  0.05093498
+
+		Low-High (2 kabupaten):
+		Kabupaten     Jumlah     Ii       Z_Ii     pvalue
+		Kota Binjai     37   -0.652267  -3.796541  0.00014673
+		Lanjut          32   -0.672639  -3.801786  0.00014366
+
+		Low-Low: <0 rows>
+		High-Low: <0 rows>
+	\end{verbatim}
+\end{tcolorbox}
+\vspace{0.5em}
+
+\textbf{Kesimpulan:} LISA mengungkapkan adanya pola lokal yang berbeda dengan hasil global Moran’s I. Pendekatan ini membantu dalam mengidentifikasi wilayah yang perlu diintervensi secara lebih spesifik berdasarkan kedekatannya dengan lingkungan spasialnya.
+\begin{figure}
+	\centering
+	\includegraphics[width=1\linewidth]{../../GITHUB/econsp_wsp/laporan/LISA}
+	\caption{Peta Klaster Spasial Kasus HIV/AIDS berdasarkan Local Moran’s I dengan Threshold Signifikansi 10\%}
+	\label{fig:lisa}
+\end{figure}
+
+\subsection{Model Spasial Bayesian: INLA (Besag-York-Mollié)}
+
+\begin{tcolorbox}[title=Output R: INLA Model, colback=gray!5, colframe=black, sharp corners=south, fonttitle=\bfseries]
+	\begin{verbatim}
+		Time used:
+		Pre = 1.16, Running = 1.21, Post = 0.121, Total = 2.5
+
+		Fixed effects:
+		mean    sd 0.025quant 0.5quant 0.975quant  mode kld
+		(Intercept) 3.371 0.403      2.558    3.377      4.147 3.377   0
+
+		Random effects:
+		Name	  Model
+		idx	  BYM model
+
+		Model hyperparameters:
+		mean     sd   0.025q   0.5q    0.975q    mode
+		Precision (iid)           0.212   0.061   0.114    0.204   0.352     0.19
+		Precision (spatial)     2201.661 2415.926 146.429 1444.05 8616.051 399.04
+
+		Deviance Information Criterion (DIC) ...............: 237.15
+		Deviance Information Criterion (DIC, saturated) ....: 69.00
+		Effective number of parameters .....................: 31.95
+
+		Marginal log-Likelihood: -181.47
+		CPO, PIT is computed
+		Posterior summaries for the linear predictor and the fitted values
+		are computed
+	\end{verbatim}
+\end{tcolorbox}
+\textbf{Interpretasi Hasil:}
+
+Analisis spasial dilakukan dengan pendekatan \textbf{Bayesian INLA} menggunakan model \texttt{Besag-York-Mollié (BYM)} yang memisahkan efek spasial menjadi dua komponen: \textit{iid} (acak murni) dan \textit{spatial structured} (autokorelasi spasial).
+
+\vspace{0.5em}
+
+\textbf{1. Efek Tetap (Fixed Effect):}
+\begin{itemize}
+	\item Intersep model (rata-rata log kasus HIV/AIDS) berada pada nilai \textbf{3.371}, setara dengan \texttt{exp(3.371)} $\approx$ \textbf{29 kasus} sebagai baseline prediksi.
+	\item Interval kredibel (95\%) dari intersep berkisar antara \textbf{2.558 hingga 4.147}, menunjukkan tingkat ketidakpastian model yang relatif moderat.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{2. Efek Acak dan Struktur Spasial:}
+\begin{itemize}
+	\item \textbf{Precision komponen iid} memiliki nilai rata-rata 0.212 → variansi acak murni cukup besar ($\approx$ 1 / 0.212 = 4.72), mencerminkan variabilitas antar wilayah yang tidak dapat dijelaskan oleh struktur spasial.
+	\item \textbf{Precision komponen spasial} sangat tinggi (mean: 2201.66) → variansi sangat kecil ($\approx$ 1 / 2201.66 = 0.00045), artinya \textbf{model mendeteksi sedikit efek spasial terstruktur}.
+	\item Mode dari komponen spasial bahkan sangat kecil (399.04), memperkuat bahwa autokorelasi spasial di model ini terdeteksi sangat lemah.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{3. Deviance Information Criterion (DIC):}
+\begin{itemize}
+	\item Nilai \textbf{DIC = 237.15} mencerminkan total kompleksitas dan kesesuaian model.
+	\item DIC \textbf{saturated = 69.00} digunakan sebagai pembanding ekstrim (model dengan jumlah parameter sebanyak data).
+	\item \textbf{Effective number of parameters = 31.95} → kompleksitas model cukup moderat.
+	\item DIC bisa digunakan untuk membandingkan antar model (misal, dengan atau tanpa kovariat), dengan model terbaik adalah yang memiliki \textbf{DIC terendah}.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{4. Marginal Log-Likelihood:}
+\begin{itemize}
+	\item Nilai sebesar \textbf{-181.47} berguna sebagai skor untuk membandingkan model Bayesian berdasarkan likelihood murni.
+\end{itemize}
+
+\vspace{0.5em}
+
+\textbf{Kesimpulan:}
+Model BYM dengan INLA menunjukkan bahwa variasi antar kabupaten/kota didominasi oleh efek acak (iid) ketimbang pengaruh spasial terstruktur. Ini bisa jadi menunjukkan bahwa pola spasial HIV/AIDS di Sumatera Utara bersifat lebih heterogen dan tidak membentuk klaster yang kuat secara spasial setelah dikontrol secara probabilistik.
+\subsection{Kesimpulan}
+
+Analisis spasial terhadap distribusi kasus HIV/AIDS di Provinsi Sumatera Utara dilakukan menggunakan tiga pendekatan utama, yaitu Moran’s I, Local Moran’s I (LISA), dan model spasial Bayesian INLA (Besag-York-Mollié). Hasil dari ketiga metode ini saling melengkapi dan memberikan pemahaman yang lebih dalam terhadap pola geografis penyakit tersebut.
+
+\begin{itemize}
+	\item \textbf{Moran’s I (Global Autocorrelation)} menunjukkan nilai positif yang signifikan ($I = 0.166$, $p = 0.012$), yang mengindikasikan adanya autokorelasi spasial global positif. Artinya, kabupaten dengan kasus tinggi cenderung berdekatan dengan kabupaten lain yang juga memiliki kasus tinggi.
+
+	\item \textbf{Local Moran’s I (LISA)} mengidentifikasi dua kabupaten/kota sebagai klaster \textbf{High-High} (Deli Serdang dan Kota Medan) dan dua lainnya sebagai \textbf{Low-High} (Kota Binjai dan Kabupaten Langkat). Hasil ini mengonfirmasi adanya pengelompokan lokal signifikan yang berpotensi menjadi pusat penyebaran penyakit.
+
+	\item \textbf{Model spasial INLA (BYM)} menunjukkan bahwa variasi jumlah kasus lebih banyak dijelaskan oleh faktor acak (iid) dibandingkan struktur spasial. Komponen spasial memiliki precision sangat tinggi, sehingga varianya sangat kecil. Artinya, efek spasial terstruktur tidak dominan dalam pola penyebaran HIV/AIDS di wilayah ini.
+\end{itemize}
+
+\textbf{Secara umum, ketiga pendekatan menunjukkan bahwa terdapat indikasi spasial penting—terutama di sekitar Medan dan Deli Serdang—meskipun tidak seluruh wilayah menunjukkan pola autokorelasi yang kuat.}
+
+\vspace{1em}
+
+\subsection{Rekomendasi Kebijakan}
+
+Berdasarkan hasil analisis, berikut adalah rekomendasi kebijakan yang dapat dipertimbangkan:
+
+\begin{itemize}
+	\item \textbf{Intervensi Terfokus di Wilayah Klaster High-High:} Deli Serdang dan Medan merupakan wilayah dengan kasus tinggi dan klaster spasial yang signifikan. Perlu difokuskan program intervensi pencegahan dan pengobatan HIV/AIDS yang intensif, termasuk perluasan layanan VCT (Voluntary Counseling and Testing) dan edukasi berbasis komunitas.
+
+	\item \textbf{Peningkatan Surveilans di Wilayah Low-High:} Kota Binjai dan Langkat merupakan wilayah dengan kasus rendah tetapi dikelilingi oleh wilayah berisiko tinggi. Hal ini mengindikasikan potensi penyebaran baru. Surveilans aktif dan penyuluhan berbasis wilayah sangat penting dilakukan secara dini.
+
+	\item \textbf{Pemetaan Berbasis Risiko Spasial:} Meskipun model INLA menunjukkan efek spasial lemah secara struktural, hasil ini tetap dapat digunakan sebagai dasar untuk menyusun \textit{risk map} dan prioritas intervensi berdasarkan estimasi posterior kasus.
+
+	\item \textbf{Integrasi Data Sosial dan Ekonomi:} Analisis lebih lanjut dengan menambahkan variabel kovariat seperti kepadatan penduduk, tingkat kemiskinan, dan akses layanan kesehatan dapat meningkatkan akurasi pemetaan spasial dan prediksi risiko.
+
+	\item \textbf{Pendekatan Terpadu Antarkabupaten:} Mengingat keterkaitan spasial, kebijakan pengendalian HIV/AIDS sebaiknya tidak bersifat parsial per kabupaten, melainkan dilakukan dalam bentuk konsorsium regional untuk mengatasi penyebaran lintas batas administratif.
+\end{itemize}
+
+\end{document}
